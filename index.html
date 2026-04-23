@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>QR Scanner | سلة المنتجات الأردن</title>
+    <!-- إضافة خط عصري -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <!-- Font Awesome 6 (أيقونات) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <!-- مكتبة مسح الباركود وال QR (ZXing - نسخة خفيفة عبر CDN) -->
+    <script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background: radial-gradient(circle at 20% 30%, #0a0f1c, #03060c);
+            min-height: 100vh;
+            padding: 1rem;
+            color: #eef5ff;
+        }
+
+        /* حاوية التطبيق الرئيسية */
+        .app-container {
+            max-width: 1300px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.8rem;
+            justify-content: center;
+        }
+
+        /* ----- بطاقة الكاميرا والماسح (Glassmorphism + 3D) ----- */
+        .scanner-card {
+            flex: 1.2;
+            min-width: 280px;
+            background: rgba(15, 25, 45, 0.55);
+            backdrop-filter: blur(12px);
+            border-radius: 2.5rem;
+            padding: 1.5rem;
+            box-shadow: 0 25px 45px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(66, 153, 225, 0.2);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            border: 1px solid rgba(59, 130, 246, 0.4);
+        }
+
+        .scanner-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 35px 55px rgba(0, 0, 0, 0.4), 0 0 0 1.5px rgba(0, 180, 255, 0.6);
+        }
+
+        .card-title {
+            font-size: 1.6rem;
+            font-weight: 600;
+            margin-bottom: 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: linear-gradient(135deg, #ffffff, #3b82f6);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+        }
+
+        .video-wrapper {
+            position: relative;
+            background: #00000044;
+            border-radius: 1.8rem;
+            overflow: hidden;
+            margin-bottom: 1rem;
+            aspect-ratio: 4 / 3;
+            border: 1px solid #3b82f680;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .scan-overlay {
+            position: absolute;
+            bottom: 12px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(8px);
+            padding: 8px;
+            font-size: 0.85rem;
+            color: #a0c4ff;
+        }
+
+        .btn-scan-toggle {
+            background: linear-gradient(95deg, #1e2a47, #0f172a);
+            border: none;
+            padding: 12px 18px;
+            border-radius: 3rem;
+            font-weight: 600;
+            color: white;
+            margin-top: 1rem;
+            width: 100%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            transition: all 0.2s;
+            border: 1px solid #2d4ed0;
+        }
+
+        .btn-scan-toggle:hover {
+            background: linear-gradient(95deg, #2a3b66, #1a253f);
+            transform: scale(1.01);
+            box-shadow: 0 8px 20px rgba(0, 80, 255, 0.3);
+        }
+
+        .status-msg {
+            margin-top: 1rem;
+            background: #00000066;
+            border-radius: 2rem;
+            padding: 0.8rem;
+            font-size: 0.85rem;
+            text-align: center;
+            border-left: 4px solid #3b82f6;
+        }
+
+        /* ----- سلة المنتجات (Cart) Neumorphism + Dark ----- */
+        .cart-card {
+            flex: 1;
+            min-width: 320px;
+            background: rgba(12, 20, 30, 0.7);
+            backdrop-filter: blur(12px);
+            border-radius: 2.2rem;
+            padding: 1.5rem;
+            box-shadow: 12px 12px 24px rgba(0, 0, 0, 0.5), -5px -5px 12px rgba(60, 80, 120, 0.1);
+            border: 1px solid #2a3f6e;
+            transition: all 0.2s;
+        }
+
+        .cart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            border-bottom: 2px dashed #3b82f6;
+            padding-bottom: 0.8rem;
+            margin-bottom: 1.2rem;
+        }
+
+        .cart-header h2 {
+            font-size: 1.6rem;
+            font-weight: 600;
+        }
+
+        .clear-cart {
+            background: rgba(220, 60, 60, 0.2);
+            border: none;
+            color: #ff8888;
+            padding: 6px 12px;
+            border-radius: 2rem;
+            cursor: pointer;
+            transition: 0.2s;
+            font-size: 0.8rem;
+        }
+
+        .clear-cart:hover {
+            background: rgba(220, 60, 60, 0.6);
+            color: white;
+        }
+
+        .cart-items {
+            max-height: 460px;
+            overflow-y: auto;
+            padding-right: 6px;
+            margin-bottom: 1rem;
+        }
+
+        .cart-item {
+            background: rgba(25, 35, 55, 0.7);
+            border-radius: 1.5rem;
+            padding: 0.9rem;
+            margin-bottom: 0.9rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.8rem;
+            transition: 0.2s;
+            border: 1px solid #2c3e66;
+        }
+
+        .cart-item:hover {
+            transform: translateX(5px);
+            background: #1e2a44;
+            border-color: #3b82f6;
+        }
+
+        .product-img {
+            width: 55px;
+            height: 55px;
+            background: #0e1622;
+            border-radius: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .product-img img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .product-info {
+            flex: 2;
+            min-width: 120px;
+        }
+
+        .product-name {
+            font-weight: 700;
+            font-size: 0.95rem;
+        }
+
+        .product-price {
+            font-size: 0.8rem;
+            color: #90e0ff;
+        }
+
+        .quantity-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #0f172a;
+            padding: 4px 12px;
+            border-radius: 3rem;
+        }
+
+        .quantity-control button {
+            background: none;
+            border: none;
+            font-size: 1.3rem;
+            font-weight: bold;
+            color: #3b82f6;
+            cursor: pointer;
+            width: 30px;
+            transition: 0.1s;
+        }
+
+        .quantity-control button:hover {
+            color: white;
+            transform: scale(1.1);
+        }
+
+        .item-price-total {
+            font-weight: 600;
+            min-width: 70px;
+            text-align: right;
+            font-size: 0.9rem;
+        }
+
+        .delete-item {
+            background: none;
+            border: none;
+            color: #f87171;
+            cursor: pointer;
+            font-size: 1.2rem;
+            transition: 0.2s;
+        }
+
+        .delete-item:hover {
+            color: #ff3b3b;
+            transform: scale(1.1);
+        }
+
+        .cart-summary {
+            border-top: 2px solid #3b82f680;
+            padding-top: 1rem;
+            margin-top: 0.5rem;
+        }
+
+        .total-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: #facc15;
+        }
+
+        .empty-cart-msg {
+            text-align: center;
+            padding: 2rem;
+            color: #a0b8d0;
+        }
+        /* تنسيق Responsive */
+        @media (max-width: 780px) {
+            .app-container {
+                flex-direction: column;
+            }
+            .cart-item {
+                flex-wrap: wrap;
+            }
+        }
+
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f1a2b;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #3b82f6;
+            border-radius: 10px;
+        }
+        button {
+            cursor: pointer;
+        }
+        .error-toast {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            background: #ff4d4dcc;
+            backdrop-filter: blur(10px);
+            padding: 12px 20px;
+            border-radius: 3rem;
+            color: white;
+            font-weight: 500;
+            text-align: center;
+            z-index: 999;
+            animation: fadeUp 0.3s ease;
+        }
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(20px);}
+            to { opacity: 1; transform: translateY(0);}
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <!-- قسم المسح -->
+    <div class="scanner-card">
+        <div class="card-title">
+            <i class="fas fa-camera"></i> 
+            <span>ماسح QR / Barcode</span>
+        </div>
+        <div class="video-wrapper">
+            <video id="video" autoplay muted playsinline></video>
+            <div class="scan-overlay">
+                <i class="fas fa-qrcode"></i> قريب الكود من الكاميرا
+            </div>
+        </div>
+        <button id="startCameraBtn" class="btn-scan-toggle"><i class="fas fa-video"></i> تشغيل الكاميرا</button>
+        <div id="scanStatus" class="status-msg">
+            <i class="fas fa-info-circle"></i> انتظر بدء الكاميرا...
+        </div>
+    </div>
+
+    <!-- سلة المشتريات -->
+    <div class="cart-card">
+        <div class="cart-header">
+            <h2><i class="fas fa-shopping-cart"></i> سلة المنتجات</h2>
+            <button id="clearCartBtn" class="clear-cart"><i class="fas fa-trash-alt"></i> تفريغ</button>
+        </div>
+        <div id="cartItemsContainer" class="cart-items">
+            <div class="empty-cart-msg">✨ السلة فارغة، امسح منتجاً لإضافته</div>
+        </div>
+        <div class="cart-summary">
+            <div class="total-row">
+                <span>🇯🇴 المجموع النهائي</span>
+                <span id="totalPriceJOD">0.00 JOD</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    /************************************************************************
+     * 1. إعدادات الكاميرا والماسح الضوئي باستخدام مكتبة ZXing (سهلة وقوية)
+     * 2. API خارجي: OpenFoodFacts العالمي + تقدير سعر الأردن (محاكاة منطق)
+     *    لأنه لا يوجد API مباشر لأسعار الأردن، نستخدم قاعدة: سعر تقديري = (حسب الفئة)
+     *    + يمكن إضافة سعر محدد عبر خريطة افتراضية لبعض رموز المنتجات الشهيرة توضيحاً
+     *    أو نعرض "غير متوفر" مع تقدير ديناميكي (مرونة كاملة)
+     * 3. السلة مع LocalStorage، تحديث تلقائي.
+     ************************************************************************/
+
+    // ----- DOM elements -----
+    const videoEl = document.getElementById('video');
+    const startBtn = document.getElementById('startCameraBtn');
+    const scanStatusDiv = document.getElementById('scanStatus');
+    const cartContainer = document.getElementById('cartItemsContainer');
+    const totalSpan = document.getElementById('totalPriceJOD');
+    const clearCartBtn = document.getElementById('clearCartBtn');
+
+    // ----- حالة التطبيق -----
+    let currentCodeReader = null;   // مثيل ZXing BrowserMultiFormatReader
+    let isScanning = false;
+    let cart = [];                  // { id, name, price, quantity, imageUrl, code }
+
+    // ----- مفتاح localStorage -----
+    const CART_STORAGE_KEY = 'qr_scanner_cart_jordan';
+
+    // ----- تحميل السلة المخزنة -----
+    function loadCartFromStorage() {
+        const stored = localStorage.getItem(CART_STORAGE_KEY);
+        if (stored) {
+            try {
+                cart = JSON.parse(stored);
+                renderCart();
+            } catch(e) { console.warn(e); }
+        }
+    }
+
+    // حفظ السلة
+    function saveCartToStorage() {
+        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    }
+
+    // تحديث واجهة السلة بشكل كامل
+    function renderCart() {
+        if (!cartContainer) return;
+        if (cart.length === 0) {
+            cartContainer.innerHTML = `<div class="empty-cart-msg">🛒 السلة فارغة، امسح منتجاً لإضافته</div>`;
+            totalSpan.innerText = `0.00 JOD`;
+            return;
+        }
+
+        let cartHtml = '';
+        let finalTotal = 0;
+        cart.forEach((item, idx) => {
+            const itemTotal = item.price * item.quantity;
+            finalTotal += itemTotal;
+            cartHtml += `
+                <div class="cart-item" data-index="${idx}">
+                    <div class="product-img">
+                        ${item.imageUrl ? `<img src="${item.imageUrl}" alt="product" onerror="this.src='https://placehold.co/400x400?text=No+Image'">` : `<i class="fas fa-box" style="font-size: 28px; color:#6c8db0;"></i>`}
+                    </div>
+                    <div class="product-info">
+                        <div class="product-name">${escapeHtml(item.name)}</div>
+                        <div class="product-price">${item.price.toFixed(2)} JOD / قطعة</div>
+                        <small style="font-size:10px; color:#88aaff;">${item.code}</small>
+                    </div>
+                    <div class="quantity-control">
+                        <button class="qty-decr" data-idx="${idx}">-</button>
+                        <span style="min-width: 28px; text-align:center;">${item.quantity}</span>
+                        <button class="qty-incr" data-idx="${idx}">+</button>
+                    </div>
+                    <div class="item-price-total">${itemTotal.toFixed(2)} JOD</div>
+                    <button class="delete-item" data-idx="${idx}"><i class="fas fa-trash-can"></i></button>
+                </div>
+            `;
+        });
+        cartContainer.innerHTML = cartHtml;
+        totalSpan.innerText = `${finalTotal.toFixed(2)} JOD`;
+
+        // ربط الأحداث للأزرار بعد الإضافة
+        document.querySelectorAll('.qty-incr').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const idx = parseInt(btn.dataset.idx);
+                if (!isNaN(idx) && cart[idx]) {
+                    cart[idx].quantity += 1;
+                    saveCartToStorage();
+                    renderCart();
+                }
+            });
+        });
+        document.querySelectorAll('.qty-decr').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const idx = parseInt(btn.dataset.idx);
+                if (!isNaN(idx) && cart[idx]) {
+                    if (cart[idx].quantity > 1) {
+                        cart[idx].quantity -= 1;
+                    } else {
+                        // إذا كانت الكمية 1 وتقليل => حذف المنتج
+                        cart.splice(idx, 1);
+                    }
+                    saveCartToStorage();
+                    renderCart();
+                }
+            });
+        });
+        document.querySelectorAll('.delete-item').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const idx = parseInt(btn.dataset.idx);
+                if (!isNaN(idx)) {
+                    cart.splice(idx, 1);
+                    saveCartToStorage();
+                    renderCart();
+                }
+            });
+        });
+    }
+
+    // دالة مساعدة لتفادي XSS
+    function escapeHtml(str) {
+        if (!str) return 'منتج غير معروف';
+        return str.replace(/[&<>]/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            return m;
+        }).substring(0, 40);
+    }
+
+    // ----- منطق تحديد سعر المنتج بالأردن (ديناميكي) -----
+    // نظراً لعدم توفر API حكومي أسعار الأردن، نستخدم استراتيجية:
+    // 1. إذا كان المنتج موجوداً في OpenFoodFacts ونطاق سعري تقريبي بناءً على الفئة
+    // 2. نقدم تقدير معقول أو نعرض "غير متوفر" مع قيمة صفرية لكن يمكن للمستخدم تحديث السعر؟ سنعرض رسالة.
+    // ولكن لنجعل التطبيق عملياً: سنقوم بتعيين سعر افتراضي تقديري بين 0.5 و 15 دينار حسب تصنيف المنتج
+    // وأيضاً نعطي إمكانية ظهور سعر محدد من خلال خريطة رمز تجريبي (اختياري) لأغراض العرض.
+    // بالإضافة لإظهار أنه يمكن للتاجر تحديثه، لكننا سنعرض سعراً معقولاً.
+
+    async function fetchProductPriceInJordan(productName, categoryGuess, barcode) {
+        // محاولة محاكاة الأسعار في الأردن:
+        // يمكن تطوير هذا ليستدعي API خاص بالأردن مستقبلاً، لكن الآن ننشئ خريطة بسيطة لبعض الرموز والأسماء توضيح
+        // وإلا نحسب سعر تقديري حسب الكلمات المفتاحية.
+        const mockJordanPrices = {
+            // بعض الأمثلة التوضيحية (يمكن مسح أي منتج)
+            "05054410110881": 1.25,   // مثال وهمي
+            "6224000717353": 2.50,    // مثال كود شائع
+            "6291104500217": 3.75,
+        };
+        if (mockJordanPrices[barcode]) {
+            return mockJordanPrices[barcode];
+        }
+        // نقدّر بناءً على الكلمات في الاسم والفئة (تقدير منطقي)
+        let estimated = 2.50; // دينار أردني أساسي
+        const nameLower = (productName + " " + categoryGuess).toLowerCase();
+        if (nameLower.includes("شوكولاتة") || nameLower.includes("chocolate") || nameLower.includes("حلويات")) estimated = 1.80;
+        else if (nameLower.includes("حليب") || nameLower.includes("milk")) estimated = 1.20;
+        else if (nameLower.includes("عصير") || nameLower.includes("juice")) estimated = 1.50;
+        else if (nameLower.includes("خبز") || nameLower.includes("bread")) estimated = 0.65;
+        else if (nameLower.includes("أرز") || nameLower.includes("rice")) estimated = 2.25;
+        else if (nameLower.includes("زيت") || nameLower.includes("oil")) estimated = 3.0;
+        else if (nameLower.includes("لحم") || nameLower.includes("meat")) estimated = 5.0;
+        else estimated = 2.0;
+        // جعل السعر بين 0.50 و 12 دينار
+        estimated = Math.min(12, Math.max(0.5, estimated));
+        return parseFloat(estimated.toFixed(2));
+    }
+
+    // ----- الاتصال بـ OpenFoodFacts للحصول على اسم المنتج وصورته -----
+    async function fetchProductInfo(barcode) {
+        // جلب بيانات المنتج من API العالمي OpenFoodFacts
+        const url = `https://world.openfoodfacts.org/api/v0/product/${barcode}.json`;
+        try {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error('API error');
+            const data = await response.json();
+            if (data.status === 1 && data.product) {
+                const product = data.product;
+                const productName = product.product_name || product.generic_name || `منتج (${barcode})`;
+                const imageUrl = product.image_url || product.image_front_url || null;
+                const categories = product.categories || '';
+                // جلب السعر المقدر بالأردن بناءً على الاسم والفئة
+                const priceJOD = await fetchProductPriceInJordan(productName, categories, barcode);
+                return {
+                    success: true,
+                    name: productName,
+                    image: imageUrl,
+                    price: priceJOD,
+                    code: barcode
+                };
+            } else {
+                // المنتج غير موجود في قاعدة البيانات العالمية
+                // نعطي اسم افتراضي وتقدير سعر عام
+                const fallbackPrice = await fetchProductPriceInJordan(`منتج عام ${barcode}`, '', barcode);
+                return {
+                    success: true,
+                    name: `منتج رقم ${barcode.slice(-6)}`,
+                    image: null,
+                    price: fallbackPrice,
+                    code: barcode
+                };
+            }
+        } catch (err) {
+            console.error("OpenFoodFacts error:", err);
+            // فشل API: نعيد بيانات تقديرية احتياطية
+            const fallbackPrice = await fetchProductPriceInJordan(`منتج تجريبي`, '', barcode);
+            return {
+                success: true,
+                name: `منتج (غير معرّف) ${barcode.slice(-6)}`,
+                image: null,
+                price: fallbackPrice,
+                code: barcode
+            };
+        }
+    }
+
+    // إضافة المنتج إلى السلة بعد المسح (إذا موجود مسبقاً نزيد الكمية)
+    async function addProductToCart(barcode) {
+        // إظهار حالة المسح
+        scanStatusDiv.innerHTML = `<i class="fas fa-spinner fa-pulse"></i> جاري التعرف على المنتج...`;
+        const prodInfo = await fetchProductInfo(barcode);
+        scanStatusDiv.innerHTML = `<i class="fas fa-barcode"></i> تم مسح: ${prodInfo.name} - السعر: ${prodInfo.price} JOD`;
+
+        // التحقق إن كان المنتج موجود بالسلة (حسب الرمز)
+        const existingIndex = cart.findIndex(item => item.code === barcode);
+        if (existingIndex !== -1) {
+            cart[existingIndex].quantity += 1;
+            saveCartToStorage();
+            renderCart();
+            showTemporaryMessage(`➕ زادت الكمية: ${prodInfo.name}`, false);
+        } else {
+            const newItem = {
+                id: Date.now() + barcode,
+                name: prodInfo.name,
+                price: prodInfo.price,
+                quantity: 1,
+                imageUrl: prodInfo.image,
+                code: barcode
+            };
+            cart.push(newItem);
+            saveCartToStorage();
+            renderCart();
+            showTemporaryMessage(`✅ تم إضافة ${prodInfo.name} إلى السلة`, false);
+        }
+    }
+
+    // رسالة منبثقة مؤقتة
+    let toastTimeout = null;
+    function showTemporaryMessage(msg, isError = false) {
+        const existingToast = document.querySelector('.error-toast');
+        if (existingToast) existingToast.remove();
+        const toast = document.createElement('div');
+        toast.className = 'error-toast';
+        toast.style.background = isError ? '#dc2626cc' : '#10b981cc';
+        toast.innerHTML = `<i class="fas ${isError ? 'fa-exclamation-triangle' : 'fa-check-circle'}"></i> ${msg}`;
+        document.body.appendChild(toast);
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => toast.remove(), 2800);
+    }
+
+    // ----- إعدادات ZXing للماسح الضوئي -----
+    let videoStream = null;
+    async function initScanner() {
+        if (currentCodeReader) {
+            // ايقاف الماسح الحالي
+            try {
+                await currentCodeReader.reset();
+                currentCodeReader = null;
+            } catch(e) {}
+        }
+        // إيقاف أي tracks سابقة
+        if (videoStream) {
+            videoStream.getTracks().forEach(track => track.stop());
+            videoStream = null;
+        }
+        const codeReader = new ZXing.BrowserMultiFormatReader();
+        currentCodeReader = codeReader;
+        try {
+            const selectedDeviceId = await getBackCamera();
+            scanStatusDiv.innerHTML = `<i class="fas fa-camera"></i> جاري تشغيل الكاميرا...`;
+            await codeReader.decodeFromVideoDevice(selectedDeviceId, videoEl, (result, err) => {
+                if (result) {
+                    const codeText = result.getText();
+                    if (codeText && codeText.trim().length > 0) {
+                        // منع المسح المتكرر جداً
+                        if (window.lastScannedCode === codeText && Date.now() - window.lastScanTime < 3000) return;
+                        window.lastScannedCode = codeText;
+                        window.lastScanTime = Date.now();
+                        // إضافة المنتج
+                        addProductToCart(codeText).catch(e => {
+                            console.warn(e);
+                            showTemporaryMessage(`⚠️ فشل التعرف على المنتج: ${codeText}`, true);
+                            scanStatusDiv.innerHTML = `<i class="fas fa-exclamation-circle"></i> خطأ في معالجة المنتج`;
+                        });
+                    }
+                }
+                if (err && !(err instanceof ZXing.NotFoundException)) {
+                    // ليست أخطاء حرجة عادية (عند عدم وجود باركود)
+                    if (!isScanning) return;
+                }
+            });
+            isScanning = true;
+            scanStatusDiv.innerHTML = `<i class="fas fa-check-circle"></i> الكاميرا فعالة، وجه الكود إلى العدسة`;
+        } catch (error) {
+            console.error(error);
+            scanStatusDiv.innerHTML = `<i class="fas fa-ban"></i> فشل الوصول للكاميرا: تأكد من الأذونات`;
+            showTemporaryMessage("❌ لا يمكن الوصول للكاميرا، يرجى منح الإذن", true);
+            isScanning = false;
+        }
+    }
+
+    async function getBackCamera() {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(device => device.kind === 'videoinput');
+        const backCamera = videoDevices.find(device => device.label.toLowerCase().includes('back') || device.label.toLowerCase().includes('environment'));
+        if (backCamera) return backCamera.deviceId;
+        if (videoDevices.length > 0) return videoDevices[0].deviceId;
+        return undefined;
+    }
+
+    async function stopScanner() {
+        if (currentCodeReader) {
+            await currentCodeReader.reset();
+            currentCodeReader = null;
+        }
+        if (videoStream) {
+            videoStream.getTracks().forEach(track => track.stop());
+            videoStream = null;
+        }
+        if (videoEl.srcObject) {
+            const stream = videoEl.srcObject;
+            if (stream) stream.getTracks().forEach(t => t.stop());
+            videoEl.srcObject = null;
+        }
+        isScanning = false;
+        scanStatusDiv.innerHTML = `<i class="fas fa-pause-circle"></i> الكاميرا متوقفة، اضغط تشغيل للمسح`;
+    }
+
+    startBtn.addEventListener('click', async () => {
+        if (isScanning) {
+            await stopScanner();
+            startBtn.innerHTML = '<i class="fas fa-video"></i> تشغيل الكاميرا';
+        } else {
+            await initScanner();
+            startBtn.innerHTML = '<i class="fas fa-stop"></i> إيقاف المسح';
+        }
+    });
+
+    // تفريغ السلة
+    clearCartBtn.addEventListener('click', () => {
+        if (confirm("هل تريد تفريغ سلة المنتجات بالكامل؟")) {
+            cart = [];
+            saveCartToStorage();
+            renderCart();
+            showTemporaryMessage("🗑️ تم تفريغ السلة", false);
+        }
+    });
+
+    // تحميل السلة عند بدء التشغيل
+    loadCartFromStorage();
+    renderCart();
+
+    // مناولة فشل الكاميرا العام (fallback)
+    window.addEventListener('load', () => {
+        if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+            // فقط تحضير
+        } else {
+            scanStatusDiv.innerHTML = `<i class="fas fa-exclamation-triangle"></i> المتصفح لا يدعم كاميرا الويب`;
+        }
+    });
+</script>
+</body>
+</html>
